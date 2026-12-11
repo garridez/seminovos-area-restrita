@@ -245,11 +245,16 @@ export const callback = ($) => {
                         return;
                     }
                     BtnContinuar.disable();
+                    // Versões FIPE da placa (todas as opções da consulta): o step de
+                    // dados usa para forçar a versão (selo "abaixo da FIPE").
+                    window.snFipePlaca = [];
                     $.ajax({
                         type: 'GET',
                         url: '/carro/placa-disponivel/' + placa.toLowerCase(),
                         dataType: 'json',
                         success: function (response) {
+                            window.snFipePlaca =
+                                (response.historicoCarro && response.historicoCarro.fipeOpcoes) || [];
                             // Placa duplicada é permitida: a consulta serve só para o
                             // autopreenchimento (historicoCarro). Sem modal, sem campo vermelho.
                             placaInput.parent().removeClass('is-invalid is-valid').addClass('is-valid');
@@ -450,6 +455,11 @@ export const callback = ($) => {
 
                                     if (bestMatchIndex > -1) {
                                         $(modeloOptions[bestMatchIndex]).prop('selected', true);
+                                        // Com as versões FIPE da placa: recarrega a lista de versões já com
+                                        // o modelo certo (o step de dados filtra pelas versões da placa).
+                                        if ((window.snFipePlaca || []).length) {
+                                            $('select[name="anoModelo"]').trigger('change', [false, '']);
+                                        }
                                     }
 
                                     // Derivar versão removendo palavras do modelo
@@ -499,6 +509,9 @@ export const callback = ($) => {
                                     if (versaoDerivada) {
                                         setTimeout(function () {
                                             var versaoSelect = $('select[name="versao"]');
+                                            if (versaoSelect.data('snForcadoPlaca')) {
+                                                return; // versão já forçada pelas opções da placa
+                                            }
                                             var temOpcoesReais = versaoSelect.find('option').filter(function () {
                                                 var val = $(this).val();
                                                 return val && val !== '' && val !== '-1';

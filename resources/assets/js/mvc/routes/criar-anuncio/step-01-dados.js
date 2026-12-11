@@ -92,6 +92,61 @@ function init() {
 
     placa.on('change', function () {
         anoModelo.html('').prepend(anoModeloOptions).val('');
+        window.snFipePlaca = [];
+        $('[name="codFipeOrigem"]').val('');
+    });
+
+    // ---------------------------------------------------------------
+    // Versão forçada pela placa: a consulta da placa traz as versões FIPE
+    // possíveis (window.snFipePlaca). Se alguma versão da lista bate com
+    // elas, a lista fica só com essas (sem "Outra versão") e o anúncio vai
+    // com codFipeOrigem=placa - é o que libera o selo "abaixo da FIPE".
+    // ---------------------------------------------------------------
+    var codNorm = function (codigo) {
+        return String(codigo || '').replace(/\D/g, '');
+    };
+    var codigosDaPlaca = function () {
+        var ano = getValInt(anoModelo);
+        var opcoes = window.snFipePlaca || [];
+        var doAno = opcoes.filter(function (o) {
+            return ano && parseInt(o.ano, 10) === ano;
+        });
+        if (!doAno.length && opcoes.every(function (o) { return !parseInt(o.ano, 10); })) {
+            doAno = opcoes;
+        }
+        return doAno.map(function (o) {
+            return codNorm(o.codigo);
+        });
+    };
+    var aplicarVersoesDaPlaca = function () {
+        var select = $('[name="versao"]');
+        select.data('snForcadoPlaca', false);
+        var codigos = codigosDaPlaca();
+        if (!codigos.length) {
+            return;
+        }
+        var batem = select.find('option').filter(function () {
+            var itens = $(this).data('itens');
+            return itens && codigos.indexOf(codNorm(itens.codFipe)) > -1;
+        });
+        if (!batem.length) {
+            return; // catálogo interno sem a versão da placa: segue a lista normal
+        }
+        select.find('option').each(function () {
+            if ($(this).val() !== '' && batem.index(this) === -1) {
+                $(this).remove();
+            }
+        });
+        select.data('snForcadoPlaca', true);
+        if (batem.length === 1) {
+            select.val(batem.first().val());
+        }
+        select.trigger('change');
+    };
+    versao.on('change', function () {
+        var itens = $(this).find('option:selected').data('itens');
+        var daPlaca = itens && codigosDaPlaca().indexOf(codNorm(itens.codFipe)) > -1;
+        $('[name="codFipeOrigem"]').val(daPlaca ? 'placa' : '');
     });
     anoFabricacao.on('change', function () {
         var anoF = getValInt(this);
@@ -246,6 +301,8 @@ function init() {
                 if (dados.length == 0) {
                     $('[name="versao"]').val('-1').trigger('change');
                 }
+
+                aplicarVersoesDaPlaca();
             },
             error: function (e) {
                 if (e.responseJSON) {
