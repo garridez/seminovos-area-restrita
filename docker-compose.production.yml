@@ -16,3 +16,7 @@ services:
             - APPLICATION_ENV=production
             - SNBH_API_HOST=http://api2.seminovos.com.br
             - SNBH_URL_AREA_RESTRITA=https://meus-anuncios.seminovosbh.com.br
+            # Chat (menu "Chat" da área restrita, iframe em view/area-restrita/chat/index.phtml). Sem a variável
+            # continua o chat.seminovos.com.br. Depois do deploy do site com o widget de conversas, ligar a
+            # caixa de entrada nova (a mesma do site e do app):
+            # - SNBH_URL_CHAT=https://seminovos.com.br/conversas?embed=1
