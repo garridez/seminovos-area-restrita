@@ -33,6 +33,12 @@ class IntegracoesController extends AbstractActionController
             ->integracaoTokenGet([], $idCadastro, false)
             ->getData() ?? [];
 
+        // O token do feed tem tela própria (menu Feed XML) e não pode ser exposto
+        $tokens = array_values(array_filter(
+            $tokens,
+            fn($t) => ($t['nome'] ?? '') !== FeedXmlController::NOME_TOKEN
+        ));
+
         $webmotors = $this->getApiClient()
             ->webmotorsCadastrosGet([], $idCadastro, false)
             ->getData() ?? [];

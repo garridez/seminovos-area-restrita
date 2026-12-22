@@ -1,0 +1,139 @@
+<?php
+/**
+ * Tela "Feed XML" da revenda
+ *
+ * @var string|null $base início do link do feed, ou null se a loja ainda não gerou
+ */
+$formatos = [
+    'completo' => [
+        'titulo' => 'XML completo',
+        'texto' => 'Carros, motos e caminhões com todos os dados: placa, versão, câmbio, opcionais, '
+            . 'observações, fotos e contato da loja. É o indicado para portais e sistemas de gestão.',
+    ],
+    'agregadores' => [
+        'titulo' => 'XML para agregadores (padrão Trovit)',
+        'texto' => 'Formato usado por buscadores de anúncios. Leva somente os carros e não inclui a placa.',
+    ],
+];
+?>
+<div class="container-fluid p-4 pagina-feed-xml">
+    <h3 class="mb-1">Feed XML</h3>
+    <p class="text-muted mb-4">
+        Use o link do seu estoque para publicar os seus veículos em outros portais.
+        O portal lê o link e acompanha o que você altera na Seminovos.
+    </p>
+
+    <?php if (!$base) : ?>
+        <div class="card mb-4">
+            <div class="card-body">
+                <p>Você ainda não tem um link de feed.</p>
+                <button type="button" class="btn btn-laranja js-feed-acao" data-url="/feed-xml/gerar">
+                    <i class="fa fa-plus-circle" aria-hidden="true"></i> Gerar meu link
+                </button>
+            </div>
+        </div>
+    <?php else : ?>
+        <?php foreach ($formatos as $formato => $info) : ?>
+            <?php $link = $base . '/' . $formato . '.xml'; ?>
+            <div class="card mb-4">
+                <div class="card-header">
+                    <b><i class="fa fa-rss" aria-hidden="true"></i> <?= $this->escapeHtml($info['titulo']) ?></b>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted"><?= $this->escapeHtml($info['texto']) ?></p>
+                    <input type="text"
+                           class="form-control mb-2"
+                           readonly
+                           aria-label="Link do <?= $this->escapeHtmlAttr($info['titulo']) ?>"
+                           value="<?= $this->escapeHtmlAttr($link) ?>">
+                    <button type="button" class="btn btn-laranja js-feed-copiar">
+                        <i class="fa fa-copy" aria-hidden="true"></i> <span>Copiar link</span>
+                    </button>
+                    <a class="btn btn-outline-secondary"
+                       href="<?= $this->escapeHtmlAttr($link) ?>"
+                       target="_blank"
+                       rel="noopener noreferrer">Abrir XML</a>
+                </div>
+            </div>
+        <?php endforeach; ?>
+
+        <ul class="text-muted">
+            <li>Só entram os anúncios ativos. Vendidos, inativos e expirados saem do feed.</li>
+            <li>O XML é atualizado a cada 30 minutos. O prazo para mudar no outro portal depende dele.</li>
+            <li>Confirme com o portal qual formato ele aceita.</li>
+            <li>Quem tem o link vê o seu estoque, com as placas. Envie somente aos portais que você contratou.</li>
+        </ul>
+
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary js-feed-acao"
+                data-url="/feed-xml/gerar"
+                data-confirmar="Gerar um link novo? O link atual para de funcionar e você terá que atualizar em todos os portais.">
+            Gerar link novo
+        </button>
+        <button type="button"
+                class="btn btn-sm btn-outline-danger js-feed-acao"
+                data-url="/feed-xml/desativar"
+                data-confirmar="Desativar o feed? Os portais que usam o link deixam de receber o seu estoque.">
+            Desativar feed
+        </button>
+    <?php endif; ?>
+</div>
+
+<script>
+// Sem jQuery: o /js/app.js carrega com async depois deste conteúdo.
+(function () {
+    document.querySelectorAll('.js-feed-copiar').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var campo = btn.parentNode.querySelector('input');
+            var texto = btn.querySelector('span');
+
+            function copiado() {
+                texto.textContent = 'Copiado!';
+                setTimeout(function () { texto.textContent = 'Copiar link'; }, 1500);
+            }
+
+            function copiarPeloCampo() {
+                campo.select();
+                if (document.execCommand('copy')) {
+                    copiado();
+                }
+            }
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(campo.value).then(copiado, copiarPeloCampo);
+            } else {
+                copiarPeloCampo();
+            }
+        });
+    });
+
+    document.querySelectorAll('.js-feed-acao').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var pergunta = btn.getAttribute('data-confirmar');
+            if (pergunta && !confirm(pergunta)) {
+                return;
+            }
+
+            btn.disabled = true;
+            fetch(btn.getAttribute('data-url'), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+                .then(function (r) {
+                    return r.json().catch(function () { return null; });
+                })
+                .then(function (res) {
+                    if (!res || res.status !== 200) {
+                        throw new Error((res && res.detail) || '');
+                    }
+                    location.reload();
+                })
+                .catch(function (e) {
+                    alert((e instanceof TypeError ? '' : e.message) || 'Não foi possível concluir. Tente novamente.');
+                    btn.disabled = false;
+                });
+        });
+    });
+})();
+</script>

@@ -6,9 +6,27 @@ use AreaRestrita\Model\Veiculos;
 use AreaRestrita\Model\VeiculosFotos;
 use Laminas\View\Model\JsonModel;
 use SnBH\ApiClient\Client as ApiClient;
+use SnBH\Common\Form\Element\SelectCombustivel;
 
 class VeiculoController extends AbstractActionController
 {
+    /**
+     * Rótulo usado na validação da API (Vianet Veiculos::validar) => [campo que o integrador envia, dica].
+     * Serve para dizer ao integrador qual campo corrigir quando a API devolve "Dados incorretos".
+     */
+    private const CAMPOS_VALIDACAO = [
+        'Modelo'            => ['modeloCarro', 'Código do modelo. Consulte GET /integrador/modelos?idMarca={idMarca}.'],
+        'Ano de Fabricação' => ['anoFabricacao', 'Ano com 4 dígitos, ex.: 2021.'],
+        'Ano Modelo'        => ['anoModelo', 'Ano com 4 dígitos, ex.: 2022.'],
+        'Cor'               => ['cor', 'Nome da cor, ex.: Prata.'],
+        'Combustível'       => ['combustivel', 'Código numérico do combustível (veja valoresAceitos).'],
+        'Kilometragem'      => ['kilometragem', 'Apenas números, ex.: 61353.'],
+        'Portas'            => ['portas', 'Número de portas, ex.: 4.'],
+        'Motor'             => ['motor', 'Código do motor. Consulte GET /integrador/motor.'],
+        'Observações'       => ['observacoes', 'Texto de até 700 caracteres.'],
+        'Veiculo zero km'   => ['veiculo_zero_km', 'Use 1 para zero km ou 0 para usado.'],
+    ];
+
     public function create()
     {
         $request = $this->request;
@@ -107,7 +125,7 @@ class VeiculoController extends AbstractActionController
         $res = $apiClient->veiculosPost($data)->json();
 
         if ($res['status'] != 200) {
-            return new JsonModel($res);
+            return $this->respostaErroApi($res, $tipoVeiculo);
         }
 
         $idVeiculo = $res['data'][0]['idVeiculo'];
@@ -179,7 +197,7 @@ class VeiculoController extends AbstractActionController
         $res = $apiClient->veiculosPut($data, $idVeiculo)->json();
 
         if ($res['status'] != 200) {
-            return new JsonModel($res);
+            return $this->respostaErroApi($res);
         }
 
         return new JsonModel([
@@ -259,5 +277,102 @@ class VeiculoController extends AbstractActionController
         }
 
         return new JsonModel($res);
+    }
+
+    /**
+     * Erro devolvido pela API no POST/PUT de veículo.
+     *
+     * Mantém status, title, type, detail e messages (quem já integra continua lendo igual) e acrescenta:
+     * - acentuação corrigida nas mensagens;
+     * - o motivo real no detail, para o integrador que só mostra o detail para a loja;
+     * - "erros": campo a corrigir, mensagem, dica e, no combustível, os códigos aceitos.
+     */
+    private function respostaErroApi(array $res, int $tipoVeiculo = 1): JsonModel
+    {
+        $messages = [];
+        foreach ((array) ($res['messages'] ?? []) as $mensagem) {
+            $mensagem = $this->corrigirAcentuacao(trim((string) $mensagem));
+            if ($mensagem !== '') {
+                $messages[] = $mensagem;
+            }
+        }
+
+        if (!$messages) {
+            return new JsonModel($res);
+        }
+
+        $erros = [];
+        $partesDetail = [];
+        foreach ($messages as $mensagem) {
+            $erro = ['campo' => null, 'mensagem' => $mensagem];
+            $parte = $mensagem;
+
+            foreach (self::CAMPOS_VALIDACAO as $rotulo => [$campo, $dica]) {
+                if (!str_starts_with($mensagem, $rotulo . ' ')) {
+                    continue;
+                }
+
+                $erro['campo'] = $campo;
+                $erro['dica'] = $dica;
+                $parte .= ' Campo: ' . $campo . '.';
+
+                if ($campo === 'combustivel') {
+                    $erro['valoresAceitos'] = $this->combustiveisAceitos($tipoVeiculo);
+                    $codigos = array_map(
+                        fn ($opcao) => $opcao['codigo'] . ' = ' . $opcao['nome'],
+                        $erro['valoresAceitos']
+                    );
+                    $parte .= ' Códigos aceitos: ' . implode(', ', $codigos) . '.';
+                }
+                break;
+            }
+
+            $erros[] = $erro;
+            $partesDetail[] = $parte;
+        }
+
+        $res['detail'] = 'Verifique os campos preenchidos: ' . implode(' ', $partesDetail);
+        $res['messages'] = $messages;
+        $res['erros'] = $erros;
+
+        return new JsonModel($res);
+    }
+
+    /**
+     * Combustíveis aceitos para o tipo de veículo, na mesma lista do cadastro manual (SelectCombustivel).
+     *
+     * @return array<int, array{codigo: int, nome: string}>
+     */
+    private function combustiveisAceitos(int $tipoVeiculo): array
+    {
+        $tipoVeiculo = in_array($tipoVeiculo, [1, 2, 3], true) ? $tipoVeiculo : 1;
+        $opcoes = (new SelectCombustivel())->setCombustivelFromVeiculo($tipoVeiculo)->getValueOptions();
+
+        $lista = [];
+        foreach ($opcoes as $codigo => $nome) {
+            if ($codigo === '' || !is_numeric($codigo)) {
+                continue;
+            }
+            $nome = preg_replace('/\s+/', ' ', str_replace('(', ' (', (string) $nome));
+            $lista[] = ['codigo' => (int) $codigo, 'nome' => trim($nome)];
+        }
+        usort($lista, fn ($a, $b) => $a['codigo'] <=> $b['codigo']);
+
+        return $lista;
+    }
+
+    /**
+     * Desfaz texto UTF-8 codificado duas vezes ("CombustÃ­vel" -> "Combustível").
+     * Texto já correto passa intacto. Rede de segurança até a correção da API estar no ar.
+     */
+    private function corrigirAcentuacao(string $texto): string
+    {
+        if (!preg_match('/[\x{00C2}\x{00C3}][\x{0080}-\x{00BF}]/u', $texto)) {
+            return $texto;
+        }
+
+        $original = mb_convert_encoding($texto, 'ISO-8859-1', 'UTF-8');
+
+        return mb_check_encoding($original, 'UTF-8') ? $original : $texto;
     }
 }

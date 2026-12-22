@@ -344,6 +344,38 @@ return [
             ],
         ]
     ],*/
+    'feed-xml' => [
+        'type' => Http\Literal::class,
+        'options' => [
+            'route' => 'feed-xml',
+            'defaults' => [
+                'controller' => PipeSpec::class,
+                'controller_name' => Ctrl\FeedXmlController::class,
+                'action' => 'index',
+            ],
+        ],
+        'may_terminate' => true,
+        'child_routes' => [
+            'gerar' => [
+                'type' => Http\Literal::class,
+                'options' => [
+                    'route' => '/gerar',
+                    'defaults' => [
+                        'action' => 'gerar',
+                    ],
+                ],
+            ],
+            'desativar' => [
+                'type' => Http\Literal::class,
+                'options' => [
+                    'route' => '/desativar',
+                    'defaults' => [
+                        'action' => 'desativar',
+                    ],
+                ],
+            ],
+        ],
+    ],
     'integracoes' => [
         'type' => Http\Literal::class,
         'options' => [
